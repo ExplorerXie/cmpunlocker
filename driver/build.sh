@@ -52,7 +52,6 @@ PATCH_ORDER=(
     bar0-pramin-clamp.patch
     ce-scrub-workarounds.patch
     persistent-sw-state.patch
-    pcie-gen2.patch
     pcie-gen2-probe-retrain.patch
     name-string.patch
     bar1-resize-unlock.patch
@@ -62,6 +61,16 @@ PATCH_ORDER=(
     ecc-fbpa-static.patch
     ecc-reporting.patch
 )
+# Per-version compatibility patches (driver/patches/<PV>/*.patch, adopted from
+# PR #70): kernel/driver API adaptations that only one release needs, applied
+# after the common set and only when the target version matches the directory
+# name. Lets a patch be scoped to 615.78.08 without changing the 615.71.09 path.
+if [[ -d "${PATCH_DIR}/${VERSION}" ]]; then
+    for extra in "${PATCH_DIR}/${VERSION}"/*.patch; do
+        [[ -e "${extra}" ]] || continue
+        PATCH_ORDER+=("${VERSION}/$(basename "${extra}")")
+    done
+fi
 PATCH_FILES=()
 for name in "${PATCH_ORDER[@]}"; do
     p="${PATCH_DIR}/${name}"
