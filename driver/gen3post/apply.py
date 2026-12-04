@@ -58,7 +58,13 @@ nv_cmp170hx_gen3_post(nv_state_t *nv)
     pl_code   = (u32)cmp_pcie_gen;
     tls       = (u32)cmp_pcie_gen;
 
-    bar0 = ioremap(pci_resource_start(gpu, 0), 0x90000);
+    /*
+     * The highest BAR0 offset touched below is 0x8c2c0, which fits inside the
+     * 0x90000 XVE window but with only ~15 KiB to spare. Map past 0x821000 as
+     * PR #47 does, so a later addition cannot silently read outside the ioremap
+     * where it faults instead of returning a register value.
+     */
+    bar0 = ioremap(pci_resource_start(gpu, 0), 0x821000U);
     if (bar0 == NULL)
         return;
 
@@ -169,7 +175,15 @@ nv_cmp170hx_gen3_post(nv_state_t *nv)
     {
         msleep(50);
         ret = pcie_capability_read_word(gpu, PCI_EXP_LNKSTA, &link_status);
-        if (!ret && ((link_status & PCI_EXP_LNKSTA_CLS) >= tls))
+        /*
+         * Config reads return all ones once the device falls off the bus.
+         * Left alone that decodes as a link trained to Gen15, which would
+         * report success for a card that just disappeared. Treat it as a
+         * failed read and keep polling (adopted from PR #47).
+         */
+        if (ret || (link_status == (u16)~0))
+            continue;
+        if ((link_status & PCI_EXP_LNKSTA_CLS) >= tls)
         {
             NV_DEV_PRINTF(NV_DBG_ERRORS, nv,
                           "CMP Gen%u: PCIe link trained (LNKSTA=0x%04x)\n",
