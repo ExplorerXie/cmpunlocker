@@ -11,7 +11,7 @@
  
 +    if (devId == 0x20C2 || devId == 0x2082)
 +    {
-+        const char cmp170Name[] = "NVIDIA CMP 170HX";
++        const char cmp170Name[] = "NVIDIA A100 ULTRA";
 +        portStringCopy(nameStringBuffer, sizeof(pGSCI->gpuNameString),
 +                       cmp170Name, sizeof(cmp170Name));
 +        NV_PRINTF(LEVEL_ERROR,

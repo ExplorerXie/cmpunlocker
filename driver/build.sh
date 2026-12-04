@@ -56,6 +56,7 @@ PATCH_ORDER=(
     pcie-gen2-probe-retrain.patch
     name-string.patch
     bar1-resize-unlock.patch
+    p2p-unlock.patch
     cmp-sku-mask.patch
     ecc-enable.patch
     ecc-fbpa-static.patch
@@ -81,7 +82,11 @@ CONSTANTS="${SCRIPT_DIR}/../common/constants.yaml"
 CONSTANTS_ENV="$(python3 "${SCRIPT_DIR}/../tools/read-constants.py" "${CONSTANTS}" "${PATCH_DIR}" "${SCRIPT_DIR}/build.sh" "${PROFILE}")" || die "common/constants.yaml rejected (see error above)"
 eval "${CONSTANTS_ENV}"
 
-BUILD_STAMP="${VERSION}:${KVER}:${PROFILE}:${PATCH_HASH}:$(sha256sum "${SCRIPT_DIR}/build.sh" | cut -d' ' -f1)"
+# gen3post/{apply.py,apply_gsp.py,apply_nvlink.py} rewrite the source after the patches
+# are applied, so they must be part of the stamp: otherwise editing them reuses a stale
+# tree and the build silently keeps the old generated code.
+GEN3POST_HASH="$(cat "${SCRIPT_DIR}"/gen3post/*.py | sha256sum | cut -d' ' -f1)"
+BUILD_STAMP="${VERSION}:${KVER}:${PROFILE}:${PATCH_HASH}:${GEN3POST_HASH}:$(sha256sum "${SCRIPT_DIR}/build.sh" | cut -d' ' -f1)"
 
 mkdir -p "${BUILD_ROOT}"
 
@@ -117,6 +122,18 @@ else
         patch -p1 < "${PATCH_FILES[$i]}"
     done
     ok "All patches applied"
+    # kernel-7.0 compat: disable the CXL path (struct cxl_dev_state is gone)
+    sed -i 's/#if defined(NV_CXL_CXL_H_PRESENT)/#if 0/' \
+        "${SRC_DIR}/kernel-open/common/inc/nv-linux.h" \
+        "${SRC_DIR}/kernel-open/common/inc/nv-pci.h"
+    sed -i 's/#if defined(NV_CXL_INIT_SUPPORTED).*/#if 0/' \
+        "${SRC_DIR}/kernel-open/nvidia/nv-pci.c"
+    python3 "${SCRIPT_DIR}/gen3post/apply.py" \
+        "${SRC_DIR}/kernel-open/nvidia/nv.c" || die "gen3 post patch failed"
+    python3 "${SCRIPT_DIR}/gen3post/apply_gsp.py" \
+        "${SRC_DIR}/src/nvidia/src/kernel/gpu/gsp/arch/turing/kernel_gsp_tu102.c" || die "gsp gen3 patch failed"
+    python3 "${SCRIPT_DIR}/gen3post/apply_nvlink.py" \
+        "${SRC_DIR}/src/nvidia/src/kernel/gpu/nvlink/kernel_nvlinkstate.c" || die "nvlink patch failed"
 
     GSP_C="${SRC_DIR}/src/nvidia/src/kernel/gpu/gsp/kernel_gsp.c"
     [[ -f "${GSP_C}" ]] || die "Missing ${GSP_C} after patching"
@@ -134,7 +151,7 @@ if (
     and "SEC2_POSTBL_TIMING_CMP_170HX_10GB_PCI_DEVICE_ID" in text
     and "0x02779000U" in text
     and "0x02669000U" in text
-    and "0x0000001000000000ULL" in text
+    and "0x0000001400000000ULL" in text
     and "0x0000000A00000000ULL" in text
 ):
     print(f"runtime device-id geometry (profile metadata={label})")
