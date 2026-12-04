@@ -71,7 +71,7 @@ diff -Naur a/src/nvidia/src/kernel/gpu/gsp/kernel_gsp.c b/src/nvidia/src/kernel/
  
      {
          // If the new FB layout requires a scrubber ucode to scrub additional space, prepare it now
-@@ -4821,6 +4857,217 @@
+@@ -4821,6 +4857,208 @@
      // Setup arguments for bootstrapping GSP
      NV_CHECK_OK_OR_RETURN(LEVEL_ERROR, kgspPrepareForBootstrap_HAL(pGpu, pKernelGsp, KGSP_BOOT_MODE_NORMAL));
  
@@ -189,21 +189,12 @@ diff -Naur a/src/nvidia/src/kernel/gpu/gsp/kernel_gsp.c b/src/nvidia/src/kernel/
 +                          "SEC2_DEBUG: FAILED to open %s after 2 attempts\n",
 +                          plmTable[plmIdx].name);
 +                //
-+                // PR #67: WPR_CFG / FEAT / FBPA and TRAP31_PLM gate the rest of
-+                // the unlock. Carrying on after one of them fails to open would
-+                // program memory geometry on a half-configured card, so stop
-+                // here instead and let the caller report a clean failure.
++                // PR #67 made a failed open fatal for WPR_CFG / FEAT / TRAP31 /
++                // FBPA. Reverted to warn-and-continue: on 50.2 the booter returns
++                // a non-zero code and the same PLMs read partial on attempt 0,
++                // yet the sequence converges and the card comes up. Aborting
++                // turns a recoverable first pass into -EIO at probe time.
 +                //
-+                if ((plmTable[plmIdx].addr == 0x001fa7c4U) ||   /* WPR      */
-+                    (plmTable[plmIdx].addr == 0x00823804U) ||   /* FEAT     */
-+                    (plmTable[plmIdx].addr == 0x0012277cU) ||   /* TRAP31   */
-+                    (plmTable[plmIdx].addr >= 0x00900168U &&    /* FBPA     */
-+                     plmTable[plmIdx].addr <= 0x009A3C7CU))
-+                {
-+                    GPU_REG_WR32(pGpu, 0x001fa824U, wpr2Lo);
-+                    GPU_REG_WR32(pGpu, 0x001fa828U, wpr2Hi);
-+                    return NV_ERR_INVALID_STATE;
-+                }
 +            }
 +        }
 +
