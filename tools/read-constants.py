@@ -29,12 +29,25 @@ def present(blob_lower, value):
     return any(re.search(re.escape(f) + r"u?\b", blob_lower) for f in forms)
 
 
-def read_patch_order(build_sh):
+def read_patch_order(build_sh, patch_dir=None, version=None):
+    """Effective patch order, including per-version directory patches.
+
+    build.sh appends driver/patches/<PV>/*.patch at run time, so the static
+    PATCH_ORDER block is not the whole set. Mirror that here, otherwise a
+    per-version patch looks undeclared to this validator.
+    """
     text = io.open(build_sh, encoding="utf-8").read()
     m = re.search(r"PATCH_ORDER=\(\n(.*?)\n\)", text, re.S)
     if not m:
         sys.exit("error: PATCH_ORDER not found in %s" % build_sh)
-    return [l.strip() for l in m.group(1).splitlines() if l.strip()]
+    order = [l.strip() for l in m.group(1).splitlines() if l.strip()]
+    if patch_dir and version:
+        vdir = os.path.join(patch_dir, version)
+        if os.path.isdir(vdir):
+            for extra in sorted(os.listdir(vdir)):
+                if extra.endswith(".patch"):
+                    order.append("%s/%s" % (version, extra))
+    return order
 
 
 def main():
@@ -60,7 +73,7 @@ def main():
     if not unlocks:
         sys.exit("error: constants.yaml declares no unlocks")
 
-    order = read_patch_order(build_sh)
+    order = read_patch_order(build_sh, patch_dir, os.environ.get("CMPUNLOCKER_DRIVER_VERSION"))
     declared = {u["patch"] for u in unlocks.values() if u.get("patch")}
 
     problems = []

@@ -68,13 +68,13 @@ unlocks:
       wpr2_hi:   { addr: "0x001fa828" }
 
   pcie_gen2:
-    patch: pcie-gen2.patch
+    patch: 615.78.08/pcie-gen2-78-anchor.patch
     registers:
       link_cap:            { addr: "0x00088084" }
       link_cap2:           { addr: "0x000880a4" }
       link_control_2:      { addr: "0x000880a8" }
       link_control_status: { addr: "0x00088088" }
-      pl_link_rate:        { addr: "0x0008c1c0", value: "0x00240036" }
+      pl_link_rate:        { addr: "0x0008c1c0", value: "0x00340036" }
       fuse_override:       { addr: "0x0008872c" }
       priv_misc_1:         { addr: "0x0008841c" }
       vsec_device:         { addr: "0x0008860c" }
@@ -85,6 +85,16 @@ unlocks:
       opt_gen23:           { addr: "0x0082057c" }
       opt_gen3:            { addr: "0x00820580" }
       opt_magic:           { addr: "0x00820520" }
+
+  p2p_unlock:
+    patch: p2p-unlock.patch
+    registers:
+      trap31_plm:        { addr: "0x0012277c" }
+      bar1_map_base:     { addr: "0x00100000" }
+      bar1_p2p_0:        { addr: "0x0012247c" }
+      bar1_p2p_1:        { addr: "0x001224fc" }
+      bar1_p2p_2:        { addr: "0x0012257c" }
+      trap_ctl:          { addr: "0x0001c010" }
 
   pcie_retrain:
     patch: pcie-gen2-probe-retrain.patch
