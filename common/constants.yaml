@@ -68,7 +68,7 @@ unlocks:
       wpr2_hi:   { addr: "0x001fa828" }
 
   pcie_gen2:
-    patch: 615.78.08/pcie-gen2-78-anchor.patch
+    patch: pcie-gen2.patch
     registers:
       link_cap:            { addr: "0x00088084" }
       link_cap2:           { addr: "0x000880a4" }

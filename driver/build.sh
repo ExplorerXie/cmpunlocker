@@ -52,6 +52,7 @@ PATCH_ORDER=(
     bar0-pramin-clamp.patch
     ce-scrub-workarounds.patch
     persistent-sw-state.patch
+    pcie-gen2.patch
     pcie-gen2-probe-retrain.patch
     name-string.patch
     bar1-resize-unlock.patch

@@ -123,6 +123,59 @@ Then perform a reboot.
 
 ---
 
+
+## Driver version support (measured)
+
+`driver/VERSION` lists the supported releases in priority order; the first line
+is the default. Verified on CMP 170HX (GA100, `10de:20c2`):
+
+| Driver | Status | Notes |
+|---|---|---|
+| **615.71.09** | **recommended, in production** | 4 cards on 50.2 for 9+ days; 1 card on 50.4 with Gen4 x16, 81920 MiB, P2P and ECC Enabled |
+| 615.71.10 | untested | carries the same patch set |
+| 615.78.08 | **not usable on CMP 170HX** | see below |
+| 610.57.04 / 610.43.03 / 610.43.02 | untested | older upstream targets |
+
+### Why 615.78.08 fails
+
+The 615.78.08 booter returns a different error code on this part, and every
+privilege-level mask write is rejected:
+
+```
+s_executeBooterUcode_TU102: Booter failed with non-zero error code: 0x1c
+PLM[0] WPR_CFG(0x1fa7cc) attempt=0 status=0xffff reg=0x0004cb8f
+PLM[1] FBPA(0x9a0148)    attempt=0 status=0xffff reg=0xffffff8f
+RmInitAdapter failed! (0x62:0x40:2130)
+```
+
+Compare a healthy 615.71.09 boot, which also reports a non-zero booter code but
+keeps going and converges:
+
+```
+s_executeBooterUcode_TU102: Booter failed with non-zero error code: 0x31
+PLM[0] WPR_CFG ... reg=0xfffff0ff   -> opens
+PLM[1] FBPA    ... reg=0xffffffff   -> opens (13 PLMs open on first attempt)
+```
+
+`0x1c` versus `0x31` and the PLM registers never reaching their target means the
+78 booter refuses the SEC2 payload on this device. 615.78.08 builds cleanly and
+installs; it just cannot bring the card up. Use 615.71.09.
+
+### A failed PLM open is not fatal
+
+Do not turn a failed `PLM[...]` open into a hard error. On 615.71.09 the
+booter still reports a non-zero code and a first-pass PLM can read back
+partially, yet the sequence converges. Aborting there converts a recoverable
+first pass into `-EIO` at probe time.
+
+## PCIe generation patches
+
+`gen3post/apply.py` brings the link up in three phases: a Gen3 step
+(`LINK_CONFIG` rate=1 -> 8 GT/s), a replay of the A100 E1 PHY-init block that the
+CMP VBIOS suppresses, then a retrain to Gen4 on both ends. A link parked at
+5 GT/s cannot retrain straight to 16 GT/s, which is why the Gen3 step exists.
+Module parameters: `cmp_pcie_gen` (3 or 4), `cmp_pcie_rate`, `cmp_pcie_e1`.
+
 ## Uninstall
 
 To uninstall cmpunlocker, run the following command:
