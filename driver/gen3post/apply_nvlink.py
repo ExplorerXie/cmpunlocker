@@ -1,22 +1,57 @@
 #!/usr/bin/env python3
-"""CMP 170HX NVLink: ignore the VBIOS-declared NVLink disable mask.
+"""CMP 170HX NVLink: DISPROVEN diagnostic. This does not enable NVLink.
 
-Background (Kate's blog + driver source):
-  * The CMP VBIOS declares which NVLink links are disabled. GSP-RM returns that as
-    params.vbiosDisabledLinkMask from
-    NV2080_CTRL_CMD_NVLINK_SYNC_LINK_MASKS_AND_VBIOS_INFO.
+    *** This approach has been tested on real hardware and does not work. ***
+    *** For a method that does work, see docs/NVLINK.md (VBIOS override). ***
+
+It is kept because the debug print is genuinely useful for confirming that GSP
+knows nothing about NVLink on a given unit, but do not expect a single link to
+train because of it.
+
+Why it fails
+------------
+The theory (Kate's blog + driver source) was sound as far as it went:
+  * The CMP VBIOS declares which NVLink links are disabled. GSP-RM reports that as
+    params.vbiosDisabledLinkMask.
   * _knvlinkFilterDiscoveredLinks() (kernel_nvlinkstate.c) removes every link in
-    that mask from pKernelNvlink->discoveredLinks, so no link ever comes up.
-  * This patch makes that filter a no-op for the CMP device IDs and prints what
-    GSP reported.
+    that mask from pKernelNvlink->discoveredLinks.
+  * So this patch turns that filter into a no-op for the CMP device IDs.
 
-Experimental, unvalidated:
-  * needs the U11 pin bridge on the PCB (the CMP board is missing U11, so the
-    NVLink bridge reference clock never powers up), and
-  * needs a second GA100 card plus an NVLink bridge to test anything.
+What the theory missed is *who runs the other filter*. GSP populates
+discoveredLinks itself, in firmware, and it applies the VBIOS mask before the
+kernel ever reads the value. On a nvidia-open driver GSP cannot be disabled
+(NVreg_EnableGpuFirmware=0 is not supported), so the kernel-side list is never
+consulted for NVLink state.
 
-The NV_PRINTF is the point: it reports maxNumLinks and whether GSP returned any
-VBIOS-disabled links, which tells us whether GSP knows about NVLink at all.
+Measured, on a board with U11 fitted and two bridges installed:
+
+  * discoveredLinks stays 0x0 on every card. This patch's filter bypass has
+    nothing to act on because the set was already empty.
+  * Every NVLink RPC fails at the RPC boundary: "Error getting current link
+    state", "Error performing RXDET".
+  * Round trips take ~15 ms. A genuinely dead PHY (unpowered minion) would take
+    *seconds* to time out. Millisecond fast-fail is the evidence that the command
+    never leaves GSP-RM.
+  * Forcing RXDET first does not help; it is circular. reinit needs an existing
+    connection, the connection needs RXDET discovery, RXDET needs a powered PHY,
+    and powering the PHY is what reinit was going to do.
+  * The "reinit status=0x7" that results is NVL_ERR_GENERIC from
+    nvlink_core_get_intranode_conn() finding no peer connection, returned *before
+    any PHY register is written*. It is NOT evidence that U11 is dead. Any
+    diagnostic that reads it that way is misinterpreting it.
+
+Also note: the forced-config route (NV2080_CTRL_CMD_INTERNAL_NVLINK_PROCESS_FORCED_
+CONFIGS) does reach GSP, but races GSP's own bring-up and produced Xid 119 / PF FLR
+every time on this board. Do not go there either.
+
+What actually works is one layer down: substitute the VBIOS image GSP reads, so
+the mask never says "disabled" in the first place. Only 12 bytes change, nothing is
+written to flash, and the device ID is untouched. Full procedure, verification
+steps and rollback in docs/NVLINK.md.
+
+Hardware prerequisites are unchanged either way: the FUSE_NVLINK_DIS fuse must be
+clear, U11 must be fitted to supply the NVLink reference clock, and the bridges
+must be seated.
 """
 import sys
 
@@ -53,7 +88,8 @@ def main(path):
         return 1
     s = s.replace(OLD, NEW, 1)
     open(path, "w", encoding="utf-8", errors="surrogateescape").write(s)
-    print("nvlink: VBIOS filter bypassed for 0x20C2/0x2082 + debug print")
+    print("nvlink: DIAGNOSTIC ONLY - kernel-side VBIOS filter bypassed for "
+          "0x20C2/0x2082; this does NOT enable NVLink (see docs/NVLINK.md)")
     return 0
 
 

@@ -119,7 +119,42 @@ Then perform a reboot.
     <td>Persistence across reboot (patched modules)</td>
     <td>Working ✓</td>
   </tr>
+  <tr>
+    <td>NVLink (needs U11 fitted + bridges + a VBIOS payload)</td>
+    <td>Working ✓ (since 2026-12-04, see <a href="docs/NVLINK.md">docs/NVLINK.md</a>)</td>
+  </tr>
 </table>
+
+---
+
+## NVLink
+
+NVLink on a 170HX is a three-layer problem: the **fuse and U11 refclock** on the
+board, the **VBIOS link table**, and the **GSP firmware**. This repo can only
+help with the last two, and only through one specific route: overriding the VBIOS
+image GSP reads, in memory, per device.
+
+Measured 2026-12-04 on a modified pair: 8 links trained (`NV8`), **186 GB/s** DMA
+versus 24 GB/s over PCIe, zero Xid.
+
+```bash
+./driver/tools/make_nvlink_payload.py dump.rom payload.bin --verify
+```
+
+Full procedure — dumping the VBIOS, building the payload, the exact registry
+keys, four levels of verification, the measurement traps that produce fake
+numbers, and rollback — is in **[docs/NVLINK.md](docs/NVLINK.md)**.
+
+Two things worth knowing before you start:
+
+* **`driver/gen3post/apply_nvlink.py` does not work.** It is a diagnostic only.
+  Kernel-side patching cannot enable NVLink because GSP owns NVLink state and
+  never consults the kernel's structures. The file's docstring explains what was
+  measured and why, so nobody has to walk into that dead end again.
+* **Bridging rarely helps token throughput.** Decode-sized all-reduces are
+  latency-bound; NVLink measured 0.93x-1.00x of PCIe below 80 KiB and 2.7x-6.0x
+  from 2.5 MiB up. Expect long-prompt prefill/TTFT gains and essentially nothing
+  in decode tok/s.
 
 ---
 
