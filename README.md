@@ -4,7 +4,7 @@
 
 **CMP 170HX unlock, extended for 4-card inference: 80 GiB / PCIe Gen4 / P2P / NVLink**
 
-Fork of [amoghmunikote/cmpunlocker](https://github.com/amoghmunikote/cmpunlocker) · branch `open/50.2-custom`
+Fork of [amoghmunikote/cmpunlocker](https://github.com/amoghmunikote/cmpunlocker) · branch `nvlink` (also merged into `master`)
 
 </div>
 
